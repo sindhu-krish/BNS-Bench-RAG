@@ -1,0 +1,2 @@
+mode,n,hit@1,hit@5,mrr,citation_acc,stale_rate,abstain_precision,abstain_recall,latency_median_ms,latency_p95_ms
+no_rag,50,,,,0.0,0.4523809523809524,,0.0,2278,4070

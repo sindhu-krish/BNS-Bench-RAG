@@ -24,8 +24,11 @@ The code lives in `bns-bench-rag/`.
 4. **Temporal rule.** Offences committed **before 1 July 2024** are governed by
    the old codes (IPC / CrPC / IEA); on or after that date, by BNS / BNSS / BSA.
    When a question gives a date, apply this rule and say which regime applies.
-5. **Refuse when unsure.** If retrieval confidence is below the configured
-   threshold, reply exactly: `Not found in BNS/BNSS/BSA`.
+5. **Refuse when unsure.** If retrieval confidence is below
+   `config.ABSTAIN_THRESHOLD`, or the LLM says the sources don't answer, reply
+   exactly `config.ABSTAIN_REPLY`: "Not found in BNS/BNSS/BSA. This assistant
+   only answers questions about India's new criminal laws." (no citations, no
+   footer, `abstained=True`). The threshold is tuned with `eval/tune_threshold.py`.
 
 ## Stack
 

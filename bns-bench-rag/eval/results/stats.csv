@@ -1,0 +1,2 @@
+kind,mode,metric,n,mean,ci_low,ci_high
+bootstrap_ci,no_rag,citation_acc,42,0.0,0.0,0.0

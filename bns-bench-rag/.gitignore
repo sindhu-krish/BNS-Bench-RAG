@@ -1,4 +1,6 @@
 .venv/
+.venv_test/
+.pytest_cache/
 data/chroma/
 __pycache__/
 *.pyc

@@ -1,0 +1,107 @@
+old_act,old_section,new_act,new_section,new_subsection,subject,verified
+IPC,34,BNS,3,(5),Acts done by several persons in furtherance of common intention,yes
+IPC,107,BNS,45,,Abetment of a thing,yes
+IPC,109,BNS,49,,Punishment of abetment if act abetted is committed,yes
+IPC,120A,BNS,61,(1),Criminal conspiracy (definition),yes
+IPC,120B,BNS,61,(2),Punishment of criminal conspiracy,yes
+IPC,124A,BNS,152,,Sedition replaced by acts endangering sovereignty unity and integrity of India,yes
+IPC,141,BNS,189,(1),Unlawful assembly,yes
+IPC,147,BNS,191,(2),Punishment for rioting,yes
+IPC,149,BNS,190,,Every member of unlawful assembly guilty of offence committed in common object,yes
+IPC,153A,BNS,196,,Promoting enmity between different groups,yes
+IPC,279,BNS,281,,Rash driving or riding on a public way,yes
+IPC,294,BNS,296,,Obscene acts and songs,yes
+IPC,295A,BNS,299,,Deliberate and malicious acts intended to outrage religious feelings,yes
+IPC,299,BNS,100,,Culpable homicide,yes
+IPC,300,BNS,101,,Murder (definition),yes
+IPC,302,BNS,103,,Punishment for murder,yes
+IPC,304,BNS,105,,Punishment for culpable homicide not amounting to murder,yes
+IPC,304A,BNS,106,(1),Causing death by negligence,yes
+IPC,304B,BNS,80,,Dowry death,yes
+IPC,306,BNS,108,,Abetment of suicide,yes
+IPC,307,BNS,109,,Attempt to murder,yes
+IPC,308,BNS,110,,Attempt to commit culpable homicide,yes
+IPC,319,BNS,114,,Hurt,yes
+IPC,323,BNS,115,(2),Punishment for voluntarily causing hurt,yes
+IPC,324,BNS,118,(1),Voluntarily causing hurt by dangerous weapons or means,yes
+IPC,325,BNS,117,(2),Punishment for voluntarily causing grievous hurt,yes
+IPC,326,BNS,118,(2),Voluntarily causing grievous hurt by dangerous weapons or means,yes
+IPC,354,BNS,74,,Assault or criminal force to woman with intent to outrage her modesty,yes
+IPC,354A,BNS,75,,Sexual harassment,yes
+IPC,354B,BNS,76,,Assault or criminal force to woman with intent to disrobe,yes
+IPC,354C,BNS,77,,Voyeurism,yes
+IPC,354D,BNS,78,,Stalking,yes
+IPC,363,BNS,137,(2),Punishment for kidnapping,yes
+IPC,366,BNS,87,,Kidnapping abducting or inducing woman to compel her marriage,yes
+IPC,375,BNS,63,,Rape (definition),yes
+IPC,376,BNS,64,,Punishment for rape,yes
+IPC,376D,BNS,70,(1),Gang rape,yes
+IPC,378,BNS,303,(1),Theft (definition),yes
+IPC,379,BNS,303,(2),Punishment for theft,yes
+IPC,380,BNS,305,,Theft in a dwelling house or means of transportation or place of worship,yes
+IPC,383,BNS,308,(1),Extortion (definition),yes
+IPC,384,BNS,308,(2),Punishment for extortion,yes
+IPC,390,BNS,309,(1),Robbery (definition),yes
+IPC,392,BNS,309,(4),Punishment for robbery,yes
+IPC,391,BNS,310,(1),Dacoity (definition),yes
+IPC,395,BNS,310,(2),Punishment for dacoity,yes
+IPC,405,BNS,316,(1),Criminal breach of trust (definition),yes
+IPC,406,BNS,316,(2),Punishment for criminal breach of trust,yes
+IPC,411,BNS,317,(2),Dishonestly receiving stolen property,yes
+IPC,415,BNS,318,(1),Cheating (definition),yes
+IPC,417,BNS,318,(2),Punishment for cheating,yes
+IPC,420,BNS,318,(4),Cheating and dishonestly inducing delivery of property,yes
+IPC,425,BNS,324,(1),Mischief (definition),no
+IPC,427,BNS,324,(4),Mischief causing damage of twenty thousand rupees or more,no
+IPC,441,BNS,329,(1),Criminal trespass (definition),no
+IPC,447,BNS,329,(3),Punishment for criminal trespass,no
+IPC,463,BNS,336,(1),Forgery (definition),yes
+IPC,465,BNS,336,(2),Punishment for forgery,yes
+IPC,468,BNS,336,(3),Forgery for purpose of cheating,no
+IPC,471,BNS,340,(2),Using as genuine a forged document or electronic record,no
+IPC,498A,BNS,85,,Husband or relative of husband subjecting woman to cruelty,yes
+IPC,498A,BNS,86,,Cruelty (definition),yes
+IPC,499,BNS,356,(1),Defamation (definition),yes
+IPC,500,BNS,356,(2),Punishment for defamation,yes
+IPC,503,BNS,351,(1),Criminal intimidation (definition),yes
+IPC,506,BNS,351,(2),Punishment for criminal intimidation,yes
+IPC,509,BNS,79,,Word gesture or act intended to insult modesty of a woman,yes
+CrPC,41,BNSS,35,,When police may arrest without warrant,yes
+CrPC,41A,BNSS,35,(3),Notice of appearance before police officer,yes
+CrPC,50,BNSS,47,,Person arrested to be informed of grounds of arrest and right to bail,yes
+CrPC,57,BNSS,58,,Person arrested not to be detained more than twenty-four hours,yes
+CrPC,107,BNSS,126,,Security for keeping the peace in other cases,yes
+CrPC,125,BNSS,144,,Order for maintenance of wives children and parents,yes
+CrPC,144,BNSS,163,,Power to issue order in urgent cases of nuisance or apprehended danger,yes
+CrPC,154,BNSS,173,,Information in cognizable cases (FIR),yes
+CrPC,156,BNSS,175,,Police officer's power to investigate cognizable case,yes
+CrPC,161,BNSS,180,,Examination of witnesses by police,yes
+CrPC,164,BNSS,183,,Recording of confessions and statements,yes
+CrPC,167,BNSS,187,,Procedure when investigation cannot be completed in twenty-four hours,yes
+CrPC,173,BNSS,193,,Report of police officer on completion of investigation,yes
+CrPC,200,BNSS,223,,Examination of complainant,yes
+CrPC,313,BNSS,351,,Power to examine the accused,yes
+CrPC,320,BNSS,359,,Compounding of offences,yes
+CrPC,436,BNSS,478,,In what cases bail to be taken,yes
+CrPC,437,BNSS,480,,When bail may be taken in case of non-bailable offence,yes
+CrPC,438,BNSS,482,,Direction for grant of bail to person apprehending arrest (anticipatory bail),yes
+CrPC,439,BNSS,483,,Special powers of High Court or Court of Session regarding bail,yes
+CrPC,482,BNSS,528,,Saving of inherent powers of High Court,yes
+IEA,3,BSA,2,,Definitions,yes
+IEA,24,BSA,22,,Confession caused by inducement threat or promise,yes
+IEA,25,BSA,23,(1),Confession to police officer not to be proved,no
+IEA,26,BSA,23,(2),Confession by accused while in custody of police,no
+IEA,27,BSA,23,(2),How much of information received from accused may be proved (proviso),no
+IEA,32,BSA,26,,Cases in which statement of relevant fact by person who is dead (dying declaration),yes
+IEA,45,BSA,39,,Opinions of experts,yes
+IEA,65B,BSA,63,,Admissibility of electronic records,yes
+IEA,101,BSA,104,,Burden of proof,yes
+IEA,106,BSA,109,,Burden of proving fact especially within knowledge,yes
+IEA,113A,BSA,117,,Presumption as to abetment of suicide by a married woman,yes
+IEA,113B,BSA,118,,Presumption as to dowry death,yes
+IEA,114,BSA,119,,Court may presume existence of certain facts,yes
+IEA,118,BSA,124,,Who may testify,yes
+IEA,133,BSA,138,,Accomplice,yes
+IEA,137,BSA,142,,Examination-in-chief cross-examination and re-examination,yes
+IEA,145,BSA,148,,Cross-examination as to previous statements in writing,no
+IEA,165,BSA,168,,Judge's power to put questions or order production,no
