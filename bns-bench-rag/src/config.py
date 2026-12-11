@@ -19,6 +19,7 @@ SECTIONS_JSON: Path = PROCESSED_DIR / "sections.json"
 MAPPING_CSV: Path = PROCESSED_DIR / "mapping.csv"  # hand-curated source of truth
 MAPPING_DB: Path = PROCESSED_DIR / "mapping.db"    # built from MAPPING_CSV
 BM25_PATH: Path = PROCESSED_DIR / "bm25.pkl"       # tokenised corpus + chunk_ids
+STYLE_CSS: Path = BASE_DIR / "assets" / "style.css"  # Streamlit UI stylesheet (app.py)
 ACT_FILES: dict[str, str] = {"BNS": "BNS.pdf", "BNSS": "BNSS.pdf", "BSA": "BSA.pdf"}
 
 # --- Evaluation paths -------------------------------------------------------
@@ -52,6 +53,8 @@ EMBED_BATCH_SIZE: int = 32
 
 # --- Retrieval / generation ---------------------------------------------------
 MAX_CHUNK_WORDS: int = 1500  # longer sections are split at sub-section boundaries
+MAX_QUERY_WORDS: int = 500   # cap retrieval query length to avoid embedding overflow
+MAX_QUESTION_WORDS: int = 300  # cap question words in LLM prompt to stay within NUM_CTX
 TOP_K: int = 5
 HYBRID_POOL: int = 20            # depth of each list fused by hybrid search
 RRF_K: int = 60                  # Reciprocal Rank Fusion constant: 1 / (RRF_K + rank)
@@ -62,9 +65,15 @@ ABSTAIN_THRESHOLD: float = 0.35  # placeholder until eval/tune_threshold.py is r
 ABSTAIN_MESSAGE: str = "Not found in BNS/BNSS/BSA"  # the phrase the LLM is told to output
 ABSTAIN_REPLY: str = (f"{ABSTAIN_MESSAGE}. This assistant only answers questions about "
                       "India's new criminal laws.")  # what the user sees on any abstention
+EMPTY_QUERY_REPLY: str = "Please enter a question about BNS, BNSS, or BSA."
+OLLAMA_UNREACHABLE_REPLY: str = (
+    f"Cannot reach the local Ollama server at {OLLAMA_URL}. "
+    "Start it with `ollama serve` and try again."
+)
 
 # --- Generation prompt ----------------------------------------------------------
 NUM_CTX: int = 4096              # Ollama context window for the LLM
+MAX_ANSWER_TOKENS: int = 512     # hard stop if the LLM loops; the prompt asks for under 120 words
 MAX_SOURCES: int = 3             # chunks shown to the LLM
 MAX_SOURCE_WORDS: int = 2500     # total words across all sources in the prompt
 ANSWER_FOOTER: str = "This is legal information, not legal advice."

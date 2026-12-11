@@ -27,14 +27,18 @@ from __future__ import annotations
 import logging
 import sys
 import time
+import urllib.error
 from typing import Callable
 
+import httpx
+import ollama
 from langchain_core.documents import Document
 
 from src import config
 from src.generate import abstain_result, answer, answer_without_sources, strip_header
+from src.index import OllamaUnavailableError
 from src.retrieve import (IndexNotBuiltError, bm25_search, dense_search, fetch_chunks, hybrid_search,
-                          section_chunk_ids, tagged)
+                          missing_explicit_sections, section_chunk_ids, tagged)
 from src.router import mapping_notes, route
 
 logger = logging.getLogger(__name__)
@@ -137,6 +141,11 @@ def retrieve_full(question: str, top_k: int) -> tuple[dict, list[tuple[Document,
 @register_mode("full")
 def run_full(question: str, top_k: int) -> tuple[dict, list[dict]]:
     """Route, retrieve, abstain if confidence is low, else answer and apply the temporal rule."""
+    plan = route(question)
+    if missing_explicit_sections(question) and not plan["mapped_sections"]:
+        result = abstain_result([])
+        result.update(route=plan, confidence=0.0, confidence_source="unknown_section")
+        return result, []
     plan, hits, confidence, source = retrieve_full(question, top_k)
     retrieved = [retrieved_entry(d, s) for d, s in hits]
     if confidence < config.ABSTAIN_THRESHOLD:
@@ -168,8 +177,22 @@ def ask(question: str, mode: str = "dense", top_k: int = config.TOP_K) -> dict:
     """
     if mode not in MODES:
         raise ValueError(f"Unknown mode {mode!r}; choose from {sorted(MODES)}")
+    if not isinstance(question, str) or not question.strip():
+        return {"question": question if isinstance(question, str) else "",
+                "answer": config.EMPTY_QUERY_REPLY, "citations": [], "retrieved": [],
+                "latency_ms": 0, "mode": mode, "abstained": True, "raw_answer": "",
+                "confidence": 0.0 if mode == "full" else None, "route": None}
     start = time.perf_counter()
-    result, retrieved = MODES[mode](question, top_k)
+    try:
+        result, retrieved = MODES[mode](question, top_k)
+    except (httpx.ConnectError, httpx.TimeoutException, ConnectionError, TimeoutError,
+            urllib.error.URLError, ollama.ResponseError, OllamaUnavailableError) as err:
+        logger.warning("Ollama unreachable/error in mode %s: %s", mode, err)
+        msg = str(err) if isinstance(err, OllamaUnavailableError) else f"{config.OLLAMA_UNREACHABLE_REPLY} ({err})"
+        return {"question": question, "answer": msg, "citations": [], "retrieved": [],
+                "latency_ms": round((time.perf_counter() - start) * 1000), "mode": mode,
+                "abstained": True, "raw_answer": msg, "confidence": 0.0 if mode == "full" else None,
+                "route": None, "error": str(err)}
     latency_ms = round((time.perf_counter() - start) * 1000)
     return {"question": question, "answer": result["answer"], "citations": result["citations"],
             "retrieved": retrieved, "latency_ms": latency_ms, "mode": mode,

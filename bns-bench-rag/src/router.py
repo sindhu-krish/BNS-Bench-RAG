@@ -139,7 +139,9 @@ def detect_offence_period(query: str, today: date | None = None) -> Period | Non
         if d:
             return d, d
     if m := MY_RE.search(query):
-        return month_period(int(m.group(2)), MONTHS[m.group(1).lower()])
+        year = int(m.group(2))
+        if 1 <= year <= 9999:
+            return month_period(year, MONTHS[m.group(1).lower()])
     if period := relative_period(query, today):
         return period
     if m := YEAR_RE.search(query):

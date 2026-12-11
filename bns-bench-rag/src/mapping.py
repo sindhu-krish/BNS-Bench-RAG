@@ -33,6 +33,10 @@ ACT_ALIASES: dict[str, str] = {
 }
 SECTION_TOKEN_RE = re.compile(r"\b(\d{1,3}[A-Z]{0,2})\b")
 SECTION_WORDS_RE = re.compile(r"\b(SECTIONS?|SECS?|S|U/S|US)\b\.?")
+NON_SUFFIX_WORDS: frozenset[str] = frozenset({
+    "OF", "IN", "ON", "AT", "TO", "BY", "IS", "OR", "AS", "IF", "NO", "AN",
+    "UP", "SO", "IT", "HE", "WE", "ME", "MY", "DO", "GO", "US",
+})
 
 
 def normalise_act(text: str) -> str | None:
@@ -47,7 +51,11 @@ def normalise_act(text: str) -> str | None:
 def normalise_section(text: str) -> str | None:
     """Return the section number in `text` ('420', '304B'), or None."""
     cleaned = SECTION_WORDS_RE.sub(" ", text.upper().replace("-", " ").replace("_", " "))
-    cleaned = re.sub(r"(\d)\s+([A-Z]{1,2})\b(?!\w)", r"\1\2", cleaned)  # "304 B" -> "304B"
+    cleaned = re.sub(
+        r"(\d)\s+([A-Z]{1,2})\b(?!\w)",
+        lambda m: f"{m.group(1)}{m.group(2)}" if m.group(2) not in NON_SUFFIX_WORDS else m.group(0),
+        cleaned,
+    )  # "304 B" -> "304B", without absorbing words like "of" or "in"
     for token in SECTION_TOKEN_RE.findall(cleaned):
         if token[0].isdigit():
             return token

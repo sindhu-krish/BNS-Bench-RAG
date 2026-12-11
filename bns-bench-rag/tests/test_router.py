@@ -69,10 +69,16 @@ def test_detect_old_reference_ignores_plain_numbers() -> None:
     ("cheating in July 2024", "2024-07-01", "new"),
     ("robbery in 2024", "2024-01-01", "unknown"),  # the year straddles 1 July 2024
     ("theft last year", "2025-01-01", "new"),
+    ("theft this year", "2026-01-01", "new"),
+    ("theft last month", "2026-11-01", "new"),
+    ("theft yesterday", "2026-12-08", "new"),
+    ("theft today", "2026-12-09", "new"),
+    ("assault 2 months ago", "2026-10-01", "new"),
     ("dowry death 3 years ago", "2023-01-01", "old"),
     ("murder punishment", None, "unknown"),
     ("Bharatiya Nyaya Sanhita, 2023 section 103", None, "unknown"),  # act year, not an offence date
     ("Indian Evidence Act, 1872 section 65B", None, "unknown"),
+    ("offence in May 0000", None, "unknown"),
 ])
 def test_offence_dates(query: str, offence_date: str | None, code: str) -> None:
     """Dates are parsed and the cutoff rule picks old/new/unknown."""

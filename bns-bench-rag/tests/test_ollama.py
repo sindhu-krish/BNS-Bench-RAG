@@ -55,6 +55,7 @@ def ollama_server() -> None:
         pytest.fail(SERVER_DOWN_MSG, pytrace=False)
 
 
+@pytest.mark.slow
 def test_llm_replies() -> None:
     """The chat model returns a non-empty reply at temperature 0."""
     from langchain_ollama import ChatOllama

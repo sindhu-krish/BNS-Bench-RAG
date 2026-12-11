@@ -1,0 +1,29 @@
+# Black and red "AI console" theme. Fonts are loaded from Google Fonts in assets/style.css;
+# each list ends in a local fallback so the app still reads well offline.
+
+[theme]
+base = "dark"
+primaryColor = "#E5202F"             # red: active controls, focus, send button
+backgroundColor = "#0A0A0C"          # black
+secondaryBackgroundColor = "#141417" # panels, inputs
+textColor = "#F3F1F1"
+linkColor = "#FF6B70"                # lighter red: readable as text on black
+borderColor = "#2C2A30"              # hairlines
+showWidgetBorder = true
+showSidebarBorder = true
+font = "IBM Plex Sans, system-ui, sans-serif"
+headingFont = "Chakra Petch, IBM Plex Sans, system-ui, sans-serif"
+codeFont = "IBM Plex Mono, ui-monospace, Consolas, monospace"
+codeTextColor = "#F3F1F1"
+codeBackgroundColor = "#1C1C21"
+baseFontSize = 16
+headingFontWeights = 600
+baseRadius = "10px"
+buttonRadius = "10px"
+
+[theme.sidebar]
+backgroundColor = "#101013"
+secondaryBackgroundColor = "#1C1C21"
+
+[client]
+toolbarMode = "minimal"

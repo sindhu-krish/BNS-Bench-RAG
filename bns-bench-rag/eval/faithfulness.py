@@ -40,7 +40,7 @@ from pathlib import Path
 from langchain_core.messages import HumanMessage
 from langchain_ollama import ChatOllama
 
-from eval.run_eval import RESULTS_DIR, load_gold, read_raw
+from eval.run_eval import load_gold, read_raw
 from src import config
 from src.generate import strip_header, truncate_words
 from src.retrieve import chunks_by_id

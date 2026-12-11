@@ -39,7 +39,8 @@ SYSTEM_PROMPT = (
 def get_llm() -> ChatOllama:
     """Return the chat model configured in config.py (created once per process)."""
     return ChatOllama(model=config.LLM_MODEL, base_url=config.OLLAMA_URL,
-                      temperature=config.TEMPERATURE, num_ctx=config.NUM_CTX)
+                      temperature=config.TEMPERATURE, num_ctx=config.NUM_CTX,
+                      num_predict=config.MAX_ANSWER_TOKENS)
 
 
 def strip_header(text: str) -> str:
@@ -71,7 +72,8 @@ def format_sources(chunks: list[Document]) -> str:
 def build_messages(question: str, chunks: list[Document], notes: list[str] | None = None) -> list:
     """Return the system + user messages; `notes` (e.g. section mappings) go before the sources."""
     note_block = "\n".join(notes) + "\n\n" if notes else ""
-    user = f"{note_block}Sources:\n{format_sources(chunks)}\n\nQuestion: {question}"
+    q = truncate_words(question, config.MAX_QUESTION_WORDS)
+    user = f"{note_block}Sources:\n{format_sources(chunks)}\n\nQuestion: {q}"
     return [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user)]
 
 
@@ -172,7 +174,8 @@ NO_RAG_SYSTEM_PROMPT = (
 
 def answer_without_sources(question: str) -> dict:
     """B0 baseline: ask the LLM with no retrieved sources and no citations."""
-    messages = [SystemMessage(content=NO_RAG_SYSTEM_PROMPT), HumanMessage(content=question)]
+    q = truncate_words(question, config.MAX_QUESTION_WORDS)
+    messages = [SystemMessage(content=NO_RAG_SYSTEM_PROMPT), HumanMessage(content=q)]
     start = time.perf_counter()
     reply = get_llm().invoke(messages).content.strip()
     logger.info("no_rag generation: %.2f s", time.perf_counter() - start)

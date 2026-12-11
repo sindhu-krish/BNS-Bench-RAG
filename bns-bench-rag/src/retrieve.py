@@ -91,7 +91,10 @@ def load_reranker():
 
 def dense_search(query: str, k: int = config.TOP_K) -> list[tuple[Document, float]]:
     """Return the top-k (chunk, cosine similarity) pairs for `query`, best first."""
-    hits = cached_vectorstore().similarity_search_with_score(query, k=k)
+    trimmed = " ".join(query.split()[:config.MAX_QUERY_WORDS])
+    if not trimmed:
+        return []
+    hits = cached_vectorstore().similarity_search_with_score(trimmed, k=k)
     return [(doc, 1.0 - float(distance)) for doc, distance in hits]
 
 
@@ -137,6 +140,12 @@ def section_chunk_ids(act: str, section_no: str) -> list[str]:
     """chunk_ids of one section: ["BNS-103"] or ["BNS-2-p1", "BNS-2-p2"]; [] if unknown."""
     base = f"{act}-{section_no}"
     return [cid for cid in chunks_by_id() if cid == base or cid.startswith(base + "-p")]
+
+
+def missing_explicit_sections(query: str) -> bool:
+    """True when `query` names new-code section(s) and none of them exist in the statutes."""
+    explicit = explicit_sections(query)
+    return bool(explicit) and not any(section_chunk_ids(act, sec) for act, sec in explicit)
 
 
 def tagged(doc: Document, **extra) -> Document:

@@ -153,22 +153,27 @@ def run_mode(mode: str, gold: list[dict]) -> bool:
     path = raw_path(mode)
     existed = path.exists()
     wrote = 0
+    ok = True
     with path.open("a", encoding="utf-8") as fh:
         for i, g in enumerate(todo, start=1):
             try:
                 result = ask(g["question"], mode=mode)
             except IndexNotBuiltError as err:
                 logger.error("%s skipped: %s", mode, err)
-                if not existed and wrote == 0:
-                    fh.close()
-                    path.unlink(missing_ok=True)
-                return False
+                ok = False
+                break
+            if result.get("error"):
+                logger.error("%s aborted: %s", mode, result["error"])
+                ok = False
+                break
             fh.write(json.dumps(raw_record(g["id"], result), ensure_ascii=False) + "\n")
             fh.flush()
             wrote += 1
             logger.info("  %s [%d/%d] %s  %d ms%s", mode, i, len(todo), g["id"], result["latency_ms"],
                         "  (abstained)" if result["abstained"] else "")
-    return True
+    if not ok and not existed and wrote == 0:
+        path.unlink(missing_ok=True)
+    return ok
 
 
 # --- Metrics ------------------------------------------------------------------------------
