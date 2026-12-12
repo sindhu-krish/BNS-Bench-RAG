@@ -1,6 +1,8 @@
-"""Streamlit chat UI for BNS-Bench RAG: a black and red "AI console".
+"""Streamlit chat UI for BNS-Bench RAG: a black and red chat workspace.
 
-Theme: .streamlit/config.toml. Extra styling: assets/style.css.
+Layout: sidebar (new chat, chat search, history, settings, help, corpus card), a top bar
+with the retrieval-mode picker, and a stage split into a welcome panel and the chat.
+Theme: .streamlit/config.toml. Styling: assets/style.css.
 
 Run:  streamlit run app.py
 """
@@ -13,6 +15,7 @@ import logging
 import re
 from collections import Counter
 from datetime import datetime
+from urllib.parse import quote
 
 import httpx
 import ollama
@@ -20,7 +23,7 @@ import streamlit as st
 
 from src import config
 from src.generate import get_llm
-from src.index import OllamaUnavailableError, collection_count, get_vectorstore
+from src.index import OllamaUnavailableError
 from src.pipeline import MODES, ask
 from src.retrieve import IndexNotBuiltError, cached_vectorstore
 
@@ -28,32 +31,38 @@ logger = logging.getLogger(__name__)
 
 
 TITLE = "BNS-Bench RAG"
-SUBTITLE = "Answers from the text of BNS, BNSS and BSA 2023, with section citations"
+HERO_LINE_1 = "Ask the Law."
+HERO_LINE_2 = "Cite the Section."
+HERO_SUB = "Answers from the text of BNS, BNSS and BSA 2023, with section citations."
 DISCLAIMER = "Legal information from the statute text, not legal advice."
-FOOTER = "BNS-Bench RAG - v1.0 - data: India Code (BNS, BNSS, BSA 2023)"
-PLACEHOLDER = "Ask about a BNS, BNSS or BSA section, or an old IPC number"
-EXAMPLES = [("Conversion", "What replaced IPC 420?"), ("Procedure", "Where can a Zero FIR be filed?"),
-            ("Punishment", "Punishment for theft under BNS"), ("Date rule", "Theft in 2022: which law applies?")]
+PLACEHOLDER = "Message BNS-Bench RAG..."
+CHAT_EMPTY = "Ask about a BNS, BNSS or BSA section, or an old IPC, CrPC or Evidence Act number."
+HISTORY_EMPTY = "Your chats from this session appear here."
+NO_MATCH = "No chats match your search."
+# (card title, Material icon, question asked when the card is clicked)
+EXAMPLES = [("Old to New", ":material/swap_horiz:", "What replaced IPC 420?"),
+            ("Procedure", ":material/gavel:", "Where can a Zero FIR be filed?"),
+            ("Punishment", ":material/balance:", "Punishment for theft under BNS"),
+            ("Date Rule", ":material/event:", "Theft in 2022: which law applies?")]
 HOW_STEPS = ["Find the new section for any old IPC, CrPC or Evidence Act number.",
              "Search the statute text by meaning and by keyword.",
              "Check confidence. If it is too low, say “not found”.",
              "Answer from the sections found, with citations."]
-SEARCH_STATUS = "Searching the statute text..."
-HERO_LEAD = "Ask the new criminal laws"
-HERO_REST = "Type a question below, or start with one of these."
-BASELINE_STATUS = "Asking the plain model for comparison..."
+SEARCH_STATUS = "Searching the statute text"
+BASELINE_STATUS = "Asking the plain model for comparison"
 BASELINE_NOTE = "Written from the model's memory, with no statute text. Section numbers may be wrong."
-OLLAMA_DOWN_MSG = "Cannot reach the local Ollama server. Start Ollama with: ollama serve"
+OLLAMA_DOWN_MSG = "Cannot reach the local Ollama server. Start Ollama with: `ollama serve`"
 DENSE_MODES = {"dense", "hybrid", "full"}  # modes that need the Chroma index
 BASELINE_MODE = "no_rag"
 DEFAULT_MODE = "full"
-# internal mode -> (label in the select, one-line explanation)
+CHAT_TITLE_LEN = 34  # characters of the first question used as a chat's title
+# internal mode -> (label in the picker, one-line explanation)
 MODE_TEXT = {
     "full": ("Full system", "Old-section router, hybrid search and not-found check"),
     "hybrid": ("Hybrid search", "Meaning and keyword search, merged into one ranking"),
     "dense": ("Meaning search", "Finds sections with a similar meaning, using embeddings"),
     "bm25": ("Keyword search", "Finds sections that share the question's words (BM25)"),
-    "no_rag": ("No retrieval - baseline", "The language model alone, with no statute text"),
+    "no_rag": ("No retrieval", "The language model alone, with no statute text"),
 }
 ACT_NAMES = {"BNS": "Bharatiya Nyaya Sanhita, 2023", "BNSS": "Bharatiya Nagarik Suraksha Sanhita, 2023",
              "BSA": "Bharatiya Sakshya Adhiniyam, 2023"}
@@ -61,16 +70,57 @@ CITATION_RE = re.compile(r"\[(?:BNSS|BNS|BSA|IPC|CrPC|IEA)\b[^\]\n]{0,40}\]")
 CITED_SECTION_RE = re.compile(r"\[(BNSS|BNS|BSA) (?:Sec(?:tion)?\.? )?(\d+[A-Z]*)")
 SOURCES_LINE_RE = re.compile(r"^Sources: .*$", re.MULTILINE)
 
+# The brand mark: a red spider (logo, assistant avatar). The HTML sanitiser drops inline <svg>,
+# so the mark is drawn as an <img> with a data URI.
+SPIDER_SVG = (
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
+    '<g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M27 28 17 17l-3-13M25 33 13 27 4 22M25 40 13 45 5 54M28 45l-8 10-3 8"/>'
+    '<path d="M37 28 47 17l3-13M39 33l12-6 9-5M39 40l12 5 8 9M36 45l8 10 3 8"/></g>'
+    '<g fill="currentColor"><circle cx="32" cy="23" r="6.5"/><ellipse cx="32" cy="40" rx="9.5" ry="12.5"/></g>'
+    '<path d="M32 32v4m-3 3h6m-3 2v5" stroke="#0A0A0C" stroke-width="2" stroke-linecap="round"/></svg>')
+SPIDER_URI = "data:image/svg+xml," + quote(SPIDER_SVG.replace("currentColor", "#E5202F"))
+
+
+def icon(name: str) -> str:
+    """A Material Symbols icon (the font Streamlit already loads), tinted by CSS via currentColor."""
+    return f'<span class="bb-ms" aria-hidden="true">{name}</span>'
+
+
 # One script for the whole page (static text only): citation badges open their section in the
-# Sources panel of the same answer, "Copy answer" copies its data-copy text, and each new
-# question, then its answer, is scrolled into view. Keep "<" followed by a letter out of it: the
-# HTML sanitiser drops scripts that seem to contain tags.
+# Sources panel of the same answer; copy buttons copy an answer or the whole chat; the speaker
+# reads an answer aloud; each new turn is scrolled into view inside the chat panel. Keep "<"
+# followed by a letter out of it: the HTML sanitiser drops scripts that seem to contain tags.
 PAGE_JS = """<script>
 (() => {
   if (window.bbWired) return;
   window.bbWired = true;
-  const show = (element) => element.scrollIntoView({block: 'start',
-    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  const show = (element, block) => element.scrollIntoView({block: block || 'start', behavior: motion()});
+  const flash = (button, text) => {
+    const old = button.title;
+    button.title = text; button.classList.add('done');
+    setTimeout(() => { button.title = old; button.classList.remove('done'); }, 1600);
+  };
+  const copy = async (button, text) => {
+    try { await navigator.clipboard.writeText(text); flash(button, 'Copied'); }
+    catch (err) { flash(button, 'Copy failed'); }
+  };
+  const transcript = () => [...document.querySelectorAll('.bb-turn')].map((turn) =>
+    (turn.dataset.role === 'user' ? 'You: ' : 'BNS-Bench RAG: ') + turn.dataset.text).join('\\n\\n');
+  const speak = (button) => {
+    const voice = window.speechSynthesis;
+    if (!voice) return flash(button, 'Read aloud is not supported in this browser');
+    const busy = voice.speaking;
+    voice.cancel();
+    document.querySelectorAll('button.bb-speak.on').forEach((b) => b.classList.remove('on'));
+    if (busy && button.dataset.playing === '1') { button.dataset.playing = ''; return; }
+    const say = new SpeechSynthesisUtterance(button.dataset.say);
+    say.lang = 'en-IN';
+    say.onend = () => { button.classList.remove('on'); button.dataset.playing = ''; };
+    button.classList.add('on'); button.dataset.playing = '1';
+    voice.speak(say);
+  };
   const openSource = (badge) => {
     const reply = badge.closest('[class*="st-key-bba_"]');
     const panel = reply && reply.querySelector('[class*="st-key-bbs_"]');
@@ -81,29 +131,24 @@ PAGE_JS = """<script>
     let tries = 0;
     const jump = () => {
       const section = panel.querySelector(`[data-section="${cited[1]}-${cited[2]}"]`);
-      if (section && section.getClientRects().length) {
-        show(section);
-      } else if (tries++ < 40) setTimeout(jump, 50);
+      if (section && section.getClientRects().length) show(section);
+      else if (tries++ < 40) setTimeout(jump, 50);
     };
     setTimeout(jump, 250);  // let the panel finish opening first
   };
-  const copyAnswer = async (button) => {
-    let done = 'Copied';
-    try { await navigator.clipboard.writeText(button.dataset.copy); } catch (err) { done = 'Copy failed'; }
-    button.textContent = done;
-    setTimeout(() => { button.textContent = 'Copy answer'; }, 1600);
-  };
   document.addEventListener('click', (event) => {
-    const badge = event.target.closest('button.bb-cite');
-    const copy = event.target.closest('button.bb-copy');
-    if (badge) openSource(badge);
-    if (copy) copyAnswer(copy);
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.classList.contains('bb-cite')) openSource(button);
+    else if (button.classList.contains('bb-copy')) copy(button, button.dataset.copy);
+    else if (button.classList.contains('bb-copy-all')) copy(button, transcript());
+    else if (button.classList.contains('bb-speak')) speak(button);
   });
   let newest = -1;  // highest message number seen; questions are keyed bbq_N, replies bba_N
   new MutationObserver(() => {
     const turns = [...document.querySelectorAll('[class*="st-key-bbq_"], [class*="st-key-bba_"]')];
     const last = Math.max(-1, ...turns.map((t) => Number(t.className.match(/st-key-bb[qa]_(\\d+)/)[1])));
-    if (last > newest) setTimeout(() => {  // once its text is in, so the page is tall enough to scroll
+    if (last > newest) setTimeout(() => {  // once its text is in, so the panel is tall enough to scroll
       const question = [...document.querySelectorAll('[class*="st-key-bbq_"]')].pop();
       if (question) show(question);
     }, 300);
@@ -132,6 +177,11 @@ def esc(text: str) -> str:
     return html.escape(str(text), quote=False)
 
 
+def attr(text: str) -> str:
+    """Escape text for use inside a double-quoted HTML attribute."""
+    return html.escape(str(text), quote=True)
+
+
 def short_model(name: str) -> str:
     """'qwen2.5:1.5b-instruct-q4_K_M' -> 'qwen2.5:1.5b'."""
     return name.split("-")[0]
@@ -140,6 +190,11 @@ def short_model(name: str) -> str:
 def mode_label(mode: str) -> str:
     """The human label for an internal mode name."""
     return MODE_TEXT.get(mode, (mode, ""))[0]
+
+
+def clock() -> str:
+    """The current time as '10:24 AM', stored with each message."""
+    return datetime.now().strftime("%I:%M %p").lstrip("0")
 
 
 def display_citation(citation: str) -> str:
@@ -160,14 +215,9 @@ def mark_citations(text: str, retrieved: list[dict]) -> str:
     return CITATION_RE.sub(lambda m: cite_badge(html.unescape(m.group(0)), retrieved), esc(text))
 
 
-def label(text: str) -> None:
-    """A small-caps label ("You", "BNS-Bench", sidebar groups)."""
-    st.markdown(f'<p class="bb-label">{esc(text)}</p>', unsafe_allow_html=True)
-
-
-def core_html(small: bool = False) -> str:
-    """The glowing section sign: large on the empty page, small in the sidebar and while working."""
-    return f'<span class="bb-core{" small" if small else ""}" aria-hidden="true"><b>§</b></span>'
+def spider(css_class: str = "bb-spider") -> str:
+    """The spider mark as an image wrapped in a span, sized by `css_class`."""
+    return f'<span class="{css_class}"><img src="{SPIDER_URI}" alt=""></span>'
 
 
 def note(kind: str, lead: str, rest: str = "") -> None:
@@ -178,11 +228,89 @@ def note(kind: str, lead: str, rest: str = "") -> None:
 
 
 def status(slot, text: str) -> None:
-    """A one-line progress message, shown in `slot` until the answer replaces it.
+    """A typing indicator in the assistant's place, shown in `slot` until the answer replaces it."""
+    slot.html(f'<div class="bb-typing" role="status">{spider("bb-avatar bot")}'
+              f'<div class="bb-typing-card"><span>{esc(text)}</span><i></i><i></i><i></i></div></div>')
 
-    While it is on the page, style.css also lights up the steps in the rail.
-    """
-    slot.html(f'<p class="bb-status" role="status">{core_html(small=True)}<span>{esc(text)}</span></p>')
+
+# --- Chats --------------------------------------------------------------------------------
+
+def new_chat() -> dict:
+    """Create an empty chat, add it to the session's history and return it."""
+    st.session_state.chat_seq += 1
+    chat = {"id": st.session_state.chat_seq, "title": "", "messages": []}
+    st.session_state.chats.append(chat)
+    return chat
+
+
+def open_chat(chat: dict) -> None:
+    """Make `chat` the one shown; st.session_state.messages is that chat's message list."""
+    st.session_state.current = chat["id"]
+    st.session_state.messages = chat["messages"]
+
+
+def current_chat() -> dict:
+    """The chat being shown."""
+    return next(c for c in st.session_state.chats if c["id"] == st.session_state.current)
+
+
+def init_state() -> None:
+    """Create the session's chat list and open an empty chat on first load."""
+    st.session_state.setdefault("chats", [])
+    st.session_state.setdefault("chat_seq", 0)
+    if "current" not in st.session_state:
+        open_chat(new_chat())
+
+
+def start_new_chat() -> None:
+    """Button callback: open a fresh chat, reusing the current one if it is still empty."""
+    chat = current_chat()
+    open_chat(chat if not chat["messages"] else new_chat())
+
+
+def switch_chat(chat_id: int) -> None:
+    """Button callback: show an earlier chat from the history list."""
+    open_chat(next(c for c in st.session_state.chats if c["id"] == chat_id))
+
+
+def ask_example(question: str) -> None:
+    """Button callback: queue an example question for this run."""
+    st.session_state.pending = question
+
+
+def regenerate(i: int) -> None:
+    """Button callback: drop reply `i` and its question, then ask that question again."""
+    messages = st.session_state.messages
+    question = messages[i - 1]["content"]
+    del messages[i - 1:]
+    st.session_state.pending = question
+
+
+# --- Status of the local services ---------------------------------------------------------
+
+@st.cache_data(ttl=15, show_spinner=False)
+def ollama_online() -> bool:
+    """True if the local Ollama server answers within a second (checked every 15 s at most)."""
+    try:
+        return httpx.get(f"{config.OLLAMA_URL}/api/tags", timeout=1.0).status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
+@st.cache_data(show_spinner=False)
+def section_counts(mtime: float) -> dict[str, int]:
+    """Sections per act in sections.json; `mtime` makes the cache follow changes to the file."""
+    sections = json.loads(config.SECTIONS_JSON.read_text(encoding="utf-8"))
+    return dict(Counter(s["act"] for s in sections))
+
+
+def act_counts() -> dict[str, int]:
+    """Sections per act read from sections.json; {} if the file cannot be read."""
+    try:
+        return section_counts(config.SECTIONS_JSON.stat().st_mtime)
+    except (OSError, ValueError) as err:
+        logger.warning("cannot read %s: %s", config.SECTIONS_JSON, err)
+        return {}
 
 
 # --- Page furniture -----------------------------------------------------------------------
@@ -197,141 +325,99 @@ def inject_css() -> None:
     st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 
 
-def header() -> None:
-    """Title, subtitle, rule and a one-line disclaimer (plus the page's click listener)."""
-    st.title(TITLE, anchor=False)  # face and moving light come from style.css
-    st.html(f'<p class="bb-subtitle">{esc(SUBTITLE)}</p>'
-            f'<hr class="bb-rule"><p class="bb-disclaimer">{esc(DISCLAIMER)}</p>{PAGE_JS}',
-            unsafe_allow_javascript=True)
+def corpus_card() -> None:
+    """The card at the foot of the sidebar: what the assistant has read."""
+    counts = act_counts()
+    rows = "".join(f"<li><span>{act}</span><b>{counts[act]:,}</b></li>" if act in counts
+                   else f"<li><span>{act}</span><b>-</b></li>" for act in ACT_NAMES)
+    st.html('<div class="bb-card"><span class="bb-card-icon" aria-hidden="true"><i></i><i></i><i></i></span>'
+            '<div><p class="bb-card-title">Statute-Grounded AI</p>'
+            f'<p class="bb-card-sub">Sections indexed</p><ul>{rows}</ul></div></div>')
 
 
-def init_state() -> None:
-    """Create the chat history and session counters on first load."""
-    st.session_state.setdefault("messages", [])
-    st.session_state.setdefault("stats", {"asked": 0, "answered": 0, "abstained": 0, "errors": 0,
-                                          "latencies": []})
+def history(search: str) -> None:
+    """The session's chats, newest first, filtered by `search`; the open one is highlighted."""
+    chats = [c for c in reversed(st.session_state.chats) if c["title"]]
+    shown = [c for c in chats if search.lower() in c["title"].lower()]
+    with st.expander("History", expanded=True, icon=":material/schedule:"):
+        if not shown:
+            st.html(f'<p class="bb-hint">{esc(NO_MATCH if chats else HISTORY_EMPTY)}</p>')
+        for chat in shown:
+            active = chat["id"] == st.session_state.current
+            st.button(chat["title"], key=f"chat_{chat['id']}", icon=":material/chat_bubble:",
+                      on_click=switch_chat, args=(chat["id"],), width="stretch",
+                      type="tertiary" if active else "secondary")
 
 
-def ask_example(question: str) -> None:
-    """Button callback: queue an example question for this run."""
-    st.session_state.pending = question
-
-
-def empty_state() -> None:
-    """The core, a short invitation, and four example questions as cards; clicking one asks it."""
-    with st.container(key="bb_empty"):
-        st.html(f'<div class="bb-hero">{core_html()}<div><p class="bb-empty">{esc(HERO_LEAD)}</p>'
-                f'<p>{esc(HERO_REST)}</p></div></div>')
-        with st.container(key="examples"):
-            for i, (kind, q) in enumerate(EXAMPLES):
-                st.button(f"**{kind}** {q}", key=f"example_{i}", on_click=ask_example, args=(q,),
-                          use_container_width=True)
-
-
-def sidebar() -> tuple[str, int, bool]:
-    """Draw the sidebar in two groups, Retrieval and System; return (mode, top_k, compare)."""
-    with st.sidebar:
-        st.html(f'<p class="bb-side-title">{core_html(small=True)}{TITLE}</p>')
-        label("Retrieval")
-        modes = [m for m in MODE_TEXT if m in MODES] + [m for m in MODES if m not in MODE_TEXT]
-        mode = st.selectbox("Mode", modes, index=modes.index(DEFAULT_MODE) if DEFAULT_MODE in modes else 0,
-                            format_func=mode_label)
-        st.html(f'<p class="bb-hint">{esc(MODE_TEXT.get(mode, ("", ""))[1])}</p>')
+def settings() -> tuple[int, bool]:
+    """Settings popover: sections to retrieve and the plain-LLM comparison; returns both."""
+    with st.popover("Settings", icon=":material/settings:", width="stretch"):
         top_k = st.slider("Sections to retrieve (top_k)", 3, 10, config.TOP_K,
                           help=f"The model reads the best {config.MAX_SOURCES}; all are listed under Sources.")
         compare = st.checkbox("Compare with plain LLM", value=False,
                               help="Also ask the model without any statute text, and show that answer below.")
-        label("System")
         st.html(f'<p class="bb-meta"><span class="bb-key">Model</span>{esc(config.LLM_MODEL)}</p>'
                 f'<p class="bb-meta"><span class="bb-key">Embeddings</span>{esc(config.EMBED_MODEL)}</p>')
-        if st.button("Clear chat", use_container_width=True):
-            st.session_state.messages = []
-            st.rerun()
-    return mode, top_k, compare
+    return top_k, compare
 
 
-# --- Right rail ---------------------------------------------------------------------------
-
-@st.cache_data(show_spinner=False)
-def section_counts(mtime: float) -> dict[str, int]:
-    """Sections per act in sections.json; `mtime` makes the cache follow changes to the file."""
-    sections = json.loads(config.SECTIONS_JSON.read_text(encoding="utf-8"))
-    return dict(Counter(s["act"] for s in sections))
-
-
-@st.cache_data(ttl=30, show_spinner=False)
-def index_status() -> tuple[int | None, str]:
-    """(chunks in the Chroma collection, build date); (None, "") if it cannot be opened.
-
-    The date is that of the vector data folder inside data/chroma. The outer folder will not
-    do: SQLite touches it every time the store is opened, so it always shows the last launch.
-    """
-    try:
-        count = collection_count(get_vectorstore())
-        built = [p.stat().st_mtime for p in config.CHROMA_DIR.iterdir() if p.is_dir()]
-    except Exception as err:  # the rail must never take the chat down
-        logger.warning("cannot read the Chroma collection: %s", err)
-        return None, ""
-    if not count or not built:
-        return count, ""
-    when = datetime.fromtimestamp(max(built))
-    return count, f"{when.day} {when:%b %Y}"
+def help_panel() -> None:
+    """Help popover: how an answer is made, and what the assistant will not do."""
+    steps = "".join(f"<li>{esc(step)}</li>" for step in HOW_STEPS)
+    with st.popover("Help & Support", icon=":material/help:", width="stretch"):
+        st.html(f'<p class="bb-pop-title">How answers are made</p><ol class="bb-steps">{steps}</ol>'
+                f'<p class="bb-hint">{esc(config.ABSTAIN_REPLY)}</p><p class="bb-hint">{esc(DISCLAIMER)}</p>')
 
 
-def facts_html(rows: list[tuple[str, str]]) -> str:
-    """A two-column list of facts: name on the left, mono value on the right."""
-    return '<dl class="bb-facts">' + "".join(
-        f"<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>" for k, v in rows) + "</dl>"
+def sidebar() -> tuple[int, bool]:
+    """Brand, New Chat, chat search, history, settings, help and the corpus card."""
+    with st.sidebar:
+        st.html(f'<div class="bb-brand">{spider("bb-logo")}<p>BNS-Bench<br><span>RAG</span></p></div>')
+        st.button("New Chat", key="new_chat", icon=":material/chat:", type="primary",
+                  on_click=start_new_chat, width="stretch")
+        search = st.text_input("Search chats", key="chat_search", placeholder="Search chats...",
+                               label_visibility="collapsed")
+        history(search)
+        st.html('<hr class="bb-side-rule">')
+        top_k, compare = settings()
+        help_panel()
+        corpus_card()
+    return top_k, compare
 
 
-def act_counts() -> dict[str, int]:
-    """Sections per act read from sections.json; {} if the file cannot be read."""
-    try:
-        return section_counts(config.SECTIONS_JSON.stat().st_mtime)
-    except (OSError, ValueError) as err:
-        logger.warning("cannot read %s: %s", config.SECTIONS_JSON, err)
-        return {}
+def topbar() -> str:
+    """The retrieval-mode picker on the left and the model chip on the right; returns the mode."""
+    modes = [m for m in MODE_TEXT if m in MODES] + [m for m in MODES if m not in MODE_TEXT]
+    with st.container(key="bb_top", horizontal=True, vertical_alignment="center"):
+        mode = st.selectbox("Retrieval mode", modes, key="mode", label_visibility="collapsed",
+                            index=modes.index(DEFAULT_MODE) if DEFAULT_MODE in modes else 0,
+                            format_func=mode_label, help=None)
+        st.html(f'<p class="bb-mode-hint">{esc(MODE_TEXT.get(mode, ("", ""))[1])}</p>')
+        st.html(f'<p class="bb-chip" title="{attr(config.LLM_MODEL)}">{esc(short_model(config.LLM_MODEL))}</p>')
+    return mode
 
 
-def act_bars_html() -> str:
-    """One bar per act, its length relative to the act with the most sections."""
-    counts = act_counts()
-    most = max(counts.values(), default=0) or 1
-    return "".join(
-        f'<div class="bb-bar"><div><span>{act} sections</span><strong>{f"{counts[act]:,}" if act in counts else "-"}'
-        f'</strong></div><i style="--v:{100 * counts.get(act, 0) / most:.0f}%"></i></div>' for act in ACT_NAMES)
+def hero() -> None:
+    """The welcome panel: headline, one-line summary and four example questions as cards."""
+    with st.container(key="bb_hero"):
+        st.html(f'<div class="bb-hero"><p class="bb-h1">{esc(HERO_LINE_1)}<br><span>{esc(HERO_LINE_2)}</span></p>'
+                f'<p class="bb-hero-sub">{esc(HERO_SUB)}</p><hr class="bb-hero-rule"></div>')
+        with st.container(key="examples"):
+            for i, (title, icon, question) in enumerate(EXAMPLES):
+                st.button(f"**{title}**  \n{question}", key=f"example_{i}", icon=icon,
+                          on_click=ask_example, args=(question,), width="stretch")
 
 
-def index_rows() -> list[tuple[str, str]]:
-    """Chunks in the Chroma index and its build date."""
-    chunks, built = index_status()
-    return [("Chunks in index", "-" if chunks is None else f"{chunks:,}"), ("Index built", built or "not yet")]
-
-
-def session_rows() -> list[tuple[str, str]]:
-    """Counts for this browser session; Clear chat does not reset them."""
-    s = st.session_state.stats
-    average = f"{sum(s['latencies']) / len(s['latencies']):,.0f} ms" if s["latencies"] else "-"
-    rows = [("Questions asked", str(s["asked"])), ("Answers given", str(s["answered"])),
-            ("Abstained", str(s["abstained"]))]
-    if s["errors"]:
-        rows.append(("Errors", str(s["errors"])))
-    return rows + [("Average latency", average)]
-
-
-def tiles_html(rows: list[tuple[str, str]]) -> str:
-    """Session counts as small tiles: big value, name below."""
-    return '<div class="bb-tiles">' + "".join(
-        f"<div><strong>{esc(v)}</strong><span>{esc(k)}</span></div>" for k, v in rows) + "</div>"
-
-
-def render_rail(slot) -> None:
-    """Fill the right rail: corpus facts, how answers are made, session counts."""
-    steps = "".join(f'<li style="--i:{i}">{esc(step)}</li>' for i, step in enumerate(HOW_STEPS))
-    slot.html(f'<aside class="bb-rail"><section><h2>Indexed corpus</h2>{act_bars_html()}'
-              f'{facts_html(index_rows())}</section>'
-              f'<section><h2>How answers are made</h2><ol>{steps}</ol></section>'
-              f'<section><h2>Session</h2>{tiles_html(session_rows())}</section></aside>')
+def chat_header() -> None:
+    """Chat panel header: mark, title, Ollama status and a copy-the-whole-chat button."""
+    online = ollama_online()
+    with st.container(key="bb_chat_head", horizontal=True, vertical_alignment="center"):
+        st.html(spider("bb-avatar head"))
+        st.title(TITLE, anchor=False)
+        st.html(f'<p class="bb-online{"" if online else " off"}">{"Online" if online else "Ollama offline"}</p>'
+                f'<button type="button" class="bb-icon bb-copy-all" title="Copy this chat" '
+                f'aria-label="Copy this chat">{icon("content_copy")}</button>{PAGE_JS}',
+                unsafe_allow_javascript=True)
 
 
 # --- Answers and sources ------------------------------------------------------------------
@@ -371,23 +457,23 @@ def source_html(r: dict) -> str:
     act = ACT_NAMES.get(r["act"], r["act"])
     extra = source_flags(r)
     meta = f"{esc(act)} · {page_label(r)}" + (f" · {esc(extra)}" if extra else "")
-    return (f'<div class="bb-src" data-section="{esc(r["act"])}-{esc(r["section_no"])}">'
+    return (f'<div class="bb-src" data-section="{attr(r["act"])}-{attr(r["section_no"])}">'
             f'<div class="bb-src-no">{esc(r["section_no"])}</div><div>'
             f'<div class="bb-src-head"><span class="bb-src-title">{esc(r["title"])}</span>'
-            f'<span class="bb-src-score" title="{esc(r["chunk_id"])}">score {r["score"]:.3f}</span></div>'
+            f'<span class="bb-src-score" title="{attr(r["chunk_id"])}">score {r["score"]:.3f}</span></div>'
             f'<div class="bb-src-act">{meta}</div><div class="bb-src-text">{esc(r["text"])}</div></div></div>')
 
 
 def render_sources(i: int, retrieved: list[dict]) -> None:
     """All retrieved sections inside the Sources expander (keyed so badges can find it)."""
     if retrieved:
-        with st.container(key=f"bbs_{i}"), st.expander("Sources"):
+        with st.container(key=f"bbs_{i}"), st.expander(f"Sources · {len(retrieved)}", icon=":material/menu_book:"):
             st.html("".join(source_html(r) for r in retrieved))
 
 
 def meta_line(result: dict) -> str:
-    """'Full system · 1,840 ms · qwen2.5:1.5b · confidence 0.812 / 0.35'."""
-    parts = [mode_label(result["mode"]), f"{result['latency_ms']:,} ms", short_model(config.LLM_MODEL)]
+    """'Full system · 1,840 ms · confidence 0.812 / 0.35'."""
+    parts = [mode_label(result["mode"]), f"{result['latency_ms']:,} ms"]
     if result.get("confidence") is not None:
         parts.append(f"confidence {result['confidence']:.3f} / {config.ABSTAIN_THRESHOLD}")
     if result.get("abstained"):
@@ -404,68 +490,87 @@ def confidence_meter(result: dict) -> str:
             f'style="--v:{100 * value:.0f}%;--t:{100 * config.ABSTAIN_THRESHOLD:.0f}%"></span>')
 
 
-def meta_row(result: dict) -> None:
-    """Confidence meter, then the meta line with a 'Copy answer' button (copies citations and footer too)."""
-    st.html(f'{confidence_meter(result)}<div class="bb-metarow"><span class="bb-meta">{esc(meta_line(result))}</span>'
-            f'<button type="button" class="bb-copy" data-copy="{html.escape(result["answer"], quote=True)}">'
-            'Copy answer</button></div>')
-
-
-def render_answer(i: int, result: dict) -> None:
-    """The answer as plain text with citation badges, the meta line and the sources."""
-    st.html(f'<p class="bb-answer-label">{core_html(small=True)}Answer</p>')
+def answer_body(result: dict) -> None:
+    """The text inside the answer card: a not-found note, or the answer with citation badges."""
     if result.get("abstained"):
         lead, _, rest = config.ABSTAIN_REPLY.partition(". ")
         note("abstain", lead + ".", rest)
-    else:
-        has_note, body = split_answer(result["answer"])
-        if has_note:
-            note("old", config.OLD_LAW_NOTE)
-        st.markdown(mark_citations(body, result["retrieved"]), unsafe_allow_html=True)
-        if result["citations"]:
-            st.html('<p class="bb-cites">' + "".join(cite_badge(c["citation"], result["retrieved"])
-                                                     for c in result["citations"]) + "</p>")
-    meta_row(result)
-    render_sources(i, result["retrieved"])
+        return
+    has_note, body = split_answer(result["answer"])
+    if has_note:
+        note("old", config.OLD_LAW_NOTE)
+    st.markdown(mark_citations(body, result["retrieved"]), unsafe_allow_html=True)
+    if result["citations"]:
+        st.html('<p class="bb-cites">' + "".join(cite_badge(c["citation"], result["retrieved"])
+                                                 for c in result["citations"]) + "</p>")
 
 
-def render_question(i: int, text: str) -> None:
-    """The user's question in a tinted block, labelled 'You'."""
+def actions(i: int, msg: dict, last: bool) -> None:
+    """Below an answer: time, copy, read aloud, regenerate (newest answer only) and the meta line."""
+    result = msg["result"]
+    spoken = split_answer(result["answer"])[1] if not result.get("abstained") else result["answer"]
+    with st.container(key=f"bbact_{i}", horizontal=True, vertical_alignment="center", gap="small"):
+        st.html(f'<span class="bb-time">{esc(msg.get("time", ""))}</span>'
+                f'<button type="button" class="bb-icon bb-copy" title="Copy answer" aria-label="Copy answer" '
+                f'data-copy="{attr(result["answer"])}">{icon("content_copy")}</button>'
+                f'<button type="button" class="bb-icon bb-speak" title="Read aloud" aria-label="Read aloud" '
+                f'data-say="{attr(CITATION_RE.sub("", spoken))}">{icon("volume_up")}</button>')
+        if last:
+            st.button("Regenerate", key=f"regen_{i}", icon=":material/refresh:", type="tertiary",
+                      on_click=regenerate, args=(i,), help="Ask this question again")
+        st.html(f'<span class="bb-meta">{confidence_meter(result)}{esc(meta_line(result))}</span>')
+
+
+def render_question(i: int, msg: dict) -> None:
+    """The user's question: a red bubble on the right with the time below."""
+    text = msg["content"]
     with st.container(key=f"bbq_{i}"):
-        label("You")
-        st.markdown(esc(text))
+        st.html(f'<div class="bb-turn bb-user" data-role="user" data-text="{attr(text)}">'
+                f'<div class="bb-bubble">{esc(text)}</div><span class="bb-avatar user">{icon("person")}</span></div>'
+                f'<p class="bb-stamp">{esc(msg.get("time", ""))} {icon("done_all")}</p>')
 
 
-def render_reply(i: int, msg: dict) -> None:
-    """An assistant turn: an answer, or an error note labelled 'BNS-Bench'."""
+def render_reply(i: int, msg: dict, last: bool) -> None:
+    """An assistant turn: avatar, the answer card, actions and sources (or an error note)."""
+    text = msg["result"]["answer"] if "result" in msg else msg["content"]
     with st.container(key=f"bba_{i}"):
+        st.html(f'<span class="bb-turn" data-role="assistant" data-text="{attr(text)}"></span>'
+                f'{spider("bb-avatar bot")}')
+        with st.container(key=f"bbcard_{i}"):
+            if "result" in msg:
+                answer_body(msg["result"])
+            else:
+                note("error", msg["content"])
         if "result" in msg:
-            render_answer(i, msg["result"])
-        else:
-            label("BNS-Bench")
-            note("error", msg["content"])
+            actions(i, msg, last)
+            render_sources(i, msg["result"]["retrieved"])
 
 
 def render_baseline(i: int, baseline: dict) -> None:
     """The plain LLM's answer to the same question, in a collapsed expander."""
-    with st.container(key=f"bbp_{i}"), st.expander("Plain LLM answer, no retrieval"):
+    with st.container(key=f"bbp_{i}"), st.expander("Plain LLM answer, no retrieval", icon=":material/compare:"):
         if "result" in baseline:
             st.html(f'<p class="bb-hint">{esc(BASELINE_NOTE)}</p>')
             st.markdown(esc(baseline["result"]["answer"]))
-            meta_row(baseline["result"])
+            st.html(f'<p class="bb-meta">{esc(meta_line(baseline["result"]))}</p>')
         else:
             note("error", baseline["content"])
 
 
-def render_history() -> None:
-    """Replay the chat so far."""
-    for i, msg in enumerate(st.session_state.messages):
+def render_history(more_coming: bool) -> None:
+    """Replay the open chat; only the newest answer gets a Regenerate button.
+
+    `more_coming` is True when a new question is about to be answered in this run, so even
+    the last stored answer is no longer the newest.
+    """
+    messages = st.session_state.messages
+    for i, msg in enumerate(messages):
         if msg["role"] == "user":
-            render_question(i, msg["content"])
-        else:
-            render_reply(i, msg)
-            if "baseline" in msg:
-                render_baseline(i, msg["baseline"])
+            render_question(i, msg)
+            continue
+        render_reply(i, msg, last=not more_coming and i == len(messages) - 1)
+        if "baseline" in msg:
+            render_baseline(i, msg["baseline"])
 
 
 # --- Asking -------------------------------------------------------------------------------
@@ -497,32 +602,22 @@ def reply_for(question: str, mode: str, top_k: int) -> dict:
     return {"content": result["answer"] if result else error}
 
 
-def count_reply(reply: dict) -> None:
-    """Add one reply to the session counters shown in the rail."""
-    stats = st.session_state.stats
-    result = reply.get("result")
-    if result is None:
-        stats["errors"] += 1
-        return
-    stats["abstained" if result.get("abstained") else "answered"] += 1
-    stats["latencies"].append(result["latency_ms"])
-
-
 def answer_turn(question: str, mode: str, top_k: int, compare: bool) -> None:
     """Show the question, run the pipeline, show and store the reply (and the baseline if asked)."""
     messages = st.session_state.messages
-    messages.append({"role": "user", "content": question})
-    st.session_state.stats["asked"] += 1
-    render_question(len(messages) - 1, question)
+    chat = current_chat()
+    if not chat["title"]:
+        chat["title"] = question if len(question) <= CHAT_TITLE_LEN else question[:CHAT_TITLE_LEN - 1] + "…"
+    messages.append({"role": "user", "content": question, "time": clock()})
+    render_question(len(messages) - 1, messages[-1])
 
     slot = st.empty()
     status(slot, SEARCH_STATUS)
-    msg = {"role": "assistant", **reply_for(question, mode, top_k)}
+    msg = {"role": "assistant", "time": clock(), **reply_for(question, mode, top_k)}
     messages.append(msg)
-    count_reply(msg)
     i = len(messages) - 1
     with slot.container():
-        render_reply(i, msg)
+        render_reply(i, msg, last=True)
 
     if compare and "result" in msg and mode != BASELINE_MODE:
         slot = st.empty()
@@ -534,32 +629,33 @@ def answer_turn(question: str, mode: str, top_k: int, compare: bool) -> None:
 
 def main() -> None:
     """Render the page and handle one chat turn."""
-    st.set_page_config(page_title=TITLE, layout="wide")
+    st.set_page_config(page_title=TITLE, layout="wide", initial_sidebar_state="expanded")
     inject_css()
     init_state()
-    mode, top_k, compare = sidebar()
-    with st.container(key="bb_layout"):
-        main_col, rail_col = st.columns([720, 300], gap=None)
-    with main_col:
-        header()
-        chat = st.container(key="bb_chat")
-        st.html(f'<footer class="bb-footer">{esc(FOOTER)}</footer>')
-        # In a container, not at page level: Streamlit's own dock keeps the page stuck to the
-        # bottom, which would open narrow screens on the rail instead of the title.
+    top_k, compare = sidebar()
+    mode = topbar()
+    has_chat = bool(st.session_state.messages)
+    with st.container(key="bb_stage_chat" if has_chat else "bb_stage"):
+        hero_col, chat_col = st.columns([4, 6], gap=None)
+    with hero_col:
+        hero()
+    with chat_col:
+        chat_header()
+        panel = st.container(key="bb_msgs", height=520, border=False)
         with st.container(key="bb_input"):
             typed = st.chat_input(PLACEHOLDER)
+        st.html(f'<p class="bb-disclaimer">{esc(DISCLAIMER)}</p>')
     question = typed or st.session_state.pop("pending", None)
-    with rail_col:
-        rail = st.empty()
-    render_rail(rail)
 
-    with chat:
-        render_history()
+    with panel:
+        render_history(more_coming=bool(question))
         if question:
+            untitled = not current_chat()["title"]
             answer_turn(question, mode, top_k, compare)
-            render_rail(rail)  # the session counts changed
-        elif not st.session_state.messages:
-            empty_state()
+            if untitled:
+                st.rerun()  # redraw the sidebar so the new chat shows in History
+        elif not has_chat:
+            st.html(f'<div class="bb-chat-empty">{spider("bb-avatar bot")}<p>{esc(CHAT_EMPTY)}</p></div>')
 
 
 if __name__ == "__main__":

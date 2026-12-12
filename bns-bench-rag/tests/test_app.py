@@ -39,7 +39,7 @@ class _FakeStore:
 
 
 def test_app_chat_mode_switch_error_and_clear(monkeypatch: pytest.MonkeyPatch) -> None:
-    """App renders, answers with citations, abstains, handles Ollama errors, switches modes, and clears chat."""
+    """App renders, answers with citations, abstains, handles Ollama errors, switches modes, and starts and reopens chats."""
     st.cache_resource.clear()
     monkeypatch.setattr(retrieve, "cached_vectorstore", lambda: _FakeStore())
     monkeypatch.setattr(
@@ -74,14 +74,18 @@ def test_app_chat_mode_switch_error_and_clear(monkeypatch: pytest.MonkeyPatch) -
         "get_llm",
         lambda: SimpleNamespace(invoke=lambda msgs: (_ for _ in ()).throw(ConnectionError("Ollama down"))),
     )
-    at.sidebar.selectbox[0].set_value("bm25")
+    at.selectbox(key="mode").set_value("bm25")
     at.chat_input[0].set_value("What is theft?").run()
     assert not at.exception
     assert len(at.session_state["messages"]) == 6
     assert "ollama" in at.session_state["messages"][5]["content"].lower()
 
-    # 4. Clear chat
-    at.sidebar.button[0].click().run()
+    # 4. New Chat opens an empty chat; the old one stays in History and can be reopened
+    at.button(key="new_chat").click().run()
     assert not at.exception
     assert at.session_state["messages"] == []
+    assert len(at.session_state["chats"]) == 2
+    at.button(key="chat_1").click().run()
+    assert not at.exception
+    assert len(at.session_state["messages"]) == 6
     st.cache_resource.clear()
